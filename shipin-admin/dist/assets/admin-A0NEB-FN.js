@@ -1,0 +1,1 @@
+import{aX as s,r as t}from"./vue-vendor-fIjJGNGx.js";const d=s("admin",()=>{const n=t(null),e=t(sessionStorage.getItem("admin_token")||"");return{admin:n,token:e,setToken:o=>{e.value=o,sessionStorage.setItem("admin_token",o)},setAdmin:o=>{n.value=o},logout:()=>{e.value="",n.value=null,sessionStorage.removeItem("admin_token")},isLoggedIn:()=>!!e.value}});export{d as u};

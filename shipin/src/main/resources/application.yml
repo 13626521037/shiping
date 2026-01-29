@@ -1,0 +1,86 @@
+server:
+  port: 8080
+  tomcat:
+    connection-timeout: 600000
+    max-swallow-size: -1
+    threads:
+      max: 200
+      min-spare: 10
+    max-http-form-post-size: -1
+    max-http-request-header-size: 8192
+    accept-count: 100
+    max-connections: 10000
+
+spring:
+  application:
+    name: shipin
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://localhost:3306/shipin?useUnicode=true&characterEncoding=utf8&zeroDateTimeBehavior=convertToNull&useSSL=true&serverTimezone=GMT%2B8
+    username: root
+    password: root
+    hikari:
+      minimum-idle: 10
+      maximum-pool-size: 50
+      idle-timeout: 30000
+      pool-name: ShipinHikariCP
+      max-lifetime: 1800000
+      connection-timeout: 30000
+      connection-test-query: SELECT 1
+  data:
+    redis:
+      host: localhost
+      port: 6379
+      password:
+      database: 0
+      lettuce:
+        pool:
+          max-active: 20
+          max-idle: 10
+          min-idle: 5
+          max-wait: 3000ms
+  servlet:
+    multipart:
+      max-file-size: 2GB
+      max-request-size: 2GB
+      enabled: true
+      file-size-threshold: 10MB
+      location: ${java.io.tmpdir}
+  web:
+    resources:
+      add-mappings: true
+      static-locations: classpath:/META-INF/resources/,classpath:/resources/,classpath:/static/,classpath:/public/,file:${upload.path}
+  mvc:
+    throw-exception-if-no-handler-found: false
+    static-path-pattern: /static/**
+
+mybatis-plus:
+  mapper-locations: classpath*:/mapper/**/*.xml
+  type-aliases-package: com.example.shipin.entity
+  configuration:
+    map-underscore-to-camel-case: true
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+
+# JWT配置
+jwt:
+  secret: shipin-video-website-secret-key-2024-very-long-secret
+  expiration: 86400000
+
+# 文件上传配置
+upload:
+  path: D:/shipin/upload/
+  video-path: videos/
+  image-path: images/
+  avatar-path: avatars/
+
+# Knife4j配置
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    tags-sorter: alpha
+  api-docs:
+    path: /v3/api-docs
+knife4j:
+  enable: true
+  setting:
+    language: zh_cn
