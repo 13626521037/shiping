@@ -185,10 +185,13 @@ const selectParentPosition = (id) => {
   if (selectedParentId.value === id) {
     selectedParentId.value = null
     selectedTag.value = null
+    console.log('取消选择父岗位')
   } else {
     selectedParentId.value = id
     // 选择父岗位时,不设置selectedTag,让loadVideos处理
     selectedTag.value = null
+    const parent = positionParentList.value.find(p => p.id === id)
+    console.log('选择父岗位:', parent?.name, '将查询所有子岗位')
   }
   pageNum.value = 1
   loadVideos()
@@ -199,12 +202,13 @@ const selectChildPosition = (id) => {
   // 如果点击的是已选中的，则取消选择（回到一级岗位）
   const currentChild = positionChildrenList.value.find(c => c.id === id)
   if (selectedTag.value === currentChild?.name) {
-    // 回到一级岗位
-    const parent = positionParentList.value.find(p => p.id === selectedParentId.value)
-    selectedTag.value = parent ? parent.name : null
+    // 回到一级岗位，清空selectedTag让loadVideos查询所有子岗位
+    selectedTag.value = null
+    console.log('取消选择子岗位，回到父岗位，将查询所有子岗位')
   } else {
-    // 选择二级岗位
+    // 选择二级岗位，传递子岗位名称
     selectedTag.value = currentChild ? currentChild.name : null
+    console.log('选择子岗位:', currentChild?.name, 'selectedTag:', selectedTag.value)
   }
   pageNum.value = 1
   loadVideos()
@@ -227,16 +231,23 @@ const loadVideos = async () => {
       const childNames = positionChildrenList.value.map(c => c.name)
       if (childNames.length > 0) {
         tagToSearch = childNames.join('|') // 用|分隔,后端需要支持OR查询
+      } else {
+        // 如果没有子岗位，使用父岗位名称
+        const parent = positionParentList.value.find(p => p.id === selectedParentId.value)
+        tagToSearch = parent ? parent.name : null
       }
     }
     
-    const res = await getVideoList({
+    const params = {
       pageNum: pageNum.value,
       pageSize: pageSize.value,
       categoryId: categoryId.value,
       tag: tagToSearch, // 岗位标签筛选
       orderBy: orderBy.value
-    })
+    }
+    console.log('加载视频列表，参数:', params)
+    const res = await getVideoList(params)
+    console.log('视频列表结果:', res)
     videos.value = res.rows
     total.value = res.total
   } finally {

@@ -11,6 +11,8 @@ import com.example.shipin.exception.BusinessException;
 import com.example.shipin.mapper.*;
 import com.example.shipin.utils.JwtUtils;
 import com.example.shipin.vo.*;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.BeanUtils;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -26,6 +28,7 @@ import java.util.stream.Collectors;
 
 @Service
 public class AdminService {
+    private static final Logger log = LoggerFactory.getLogger(AdminService.class);
     private final AdminMapper adminMapper;
     private final UserMapper userMapper;
     private final VideoMapper videoMapper;
@@ -35,10 +38,12 @@ public class AdminService {
     private final UserRoleMapper userRoleMapper;
     private final PasswordEncoder passwordEncoder;
     private final JwtUtils jwtUtils;
+    private final VideoService videoService;
 
     public AdminService(AdminMapper adminMapper, UserMapper userMapper, VideoMapper videoMapper,
                         CommentMapper commentMapper, CategoryMapper categoryMapper, RoleMapper roleMapper,
-                        UserRoleMapper userRoleMapper, PasswordEncoder passwordEncoder, JwtUtils jwtUtils) {
+                        UserRoleMapper userRoleMapper, PasswordEncoder passwordEncoder, JwtUtils jwtUtils,
+                        VideoService videoService) {
         this.adminMapper = adminMapper;
         this.userMapper = userMapper;
         this.videoMapper = videoMapper;
@@ -48,6 +53,7 @@ public class AdminService {
         this.userRoleMapper = userRoleMapper;
         this.passwordEncoder = passwordEncoder;
         this.jwtUtils = jwtUtils;
+        this.videoService = videoService;
     }
 
     public AdminLoginVO login(AdminLoginDTO dto) {
@@ -240,9 +246,29 @@ public class AdminService {
         LambdaQueryWrapper<Video> wrapper = new LambdaQueryWrapper<Video>()
             .like(keyword != null && !keyword.isEmpty(), Video::getTitle, keyword)
             .eq(status != null, Video::getStatus, status)
-            .eq(categoryId != null, Video::getCategoryId, categoryId)
             .eq(visibilityMode != null, Video::getVisibilityMode, visibilityMode)
             .orderByDesc(Video::getCreateTime);
+        
+        // 按分类筛选：支持从category_id或tags字段中查找
+        if (categoryId != null) {
+            // 获取分类名称
+            Category category = categoryMapper.selectById(categoryId);
+            if (category != null) {
+                String categoryName = category.getName();
+                log.info("管理后台按分类筛选: categoryId={}, categoryName={}", categoryId, categoryName);
+                // 匹配category_id或tags字段包含该分类名称（精确匹配）
+                // tags格式: "人事专员+人力资源规划" 或 "人事专员"
+                wrapper.and(w -> w
+                    .eq(Video::getCategoryId, categoryId)
+                    .or()
+                    .apply("FIND_IN_SET({0}, REPLACE(tags, '+', ',')) > 0", categoryName)
+                );
+            } else {
+                log.warn("分类不存在: categoryId={}", categoryId);
+                // 如果分类不存在，只按category_id查询
+                wrapper.eq(Video::getCategoryId, categoryId);
+            }
+        }
         
         // 按岗位标签筛选
         if (tag != null && !tag.isEmpty()) {
@@ -270,6 +296,12 @@ public class AdminService {
         List<VideoVO> voList = result.getRecords().stream().map(v -> {
             VideoVO vo = new VideoVO();
             BeanUtils.copyProperties(v, vo);
+
+            // 方案一：数据库存本地路径，这里返回给前端前需要转换成可访问URL
+            vo.setCoverUrl(videoService.toPlayableVideoUrl(vo.getCoverUrl()));
+            vo.setVideoUrl(videoService.toPlayableVideoUrl(vo.getVideoUrl()));
+            vo.setPptUrl(videoService.toPlayableVideoUrl(vo.getPptUrl()));
+
             User user = userMapper.selectById(v.getUserId());
             if (user != null) { vo.setUserNickname(user.getNickname()); vo.setUserAvatar(user.getAvatar()); }
             Category cat = categoryMapper.selectById(v.getCategoryId());
@@ -297,6 +329,10 @@ public class AdminService {
         if (dto.getTeacherName() != null) video.setTeacherName(dto.getTeacherName());
         if (dto.getTeacherAvatar() != null) video.setTeacherAvatar(dto.getTeacherAvatar());
         if (dto.getTeacherIntro() != null) video.setTeacherIntro(dto.getTeacherIntro());
+        // 处理 tags：空字符串也要更新（清空标签）
+        if (dto.getTags() != null) {
+            video.setTags(dto.getTags().isEmpty() ? null : dto.getTags());
+        }
         videoMapper.updateById(video);
     }
 

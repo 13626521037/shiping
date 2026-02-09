@@ -47,6 +47,7 @@ const menuList = [
   { path: '/role', title: '角色管理', icon: 'UserFilled' },
   { path: '/video', title: '视频管理', icon: 'VideoPlay' },
   { path: '/upload', title: '上传视频', icon: 'Upload' },
+  { path: '/watch-path', title: '监控导入', icon: 'View' },
   { path: '/comment', title: '评论管理', icon: 'ChatDotRound' },
   { path: '/category', title: '分类管理', icon: 'Menu' }
 ]

@@ -10,6 +10,7 @@ public class AdminUpdateVideoDTO {
     private String teacherName;
     private String teacherAvatar;
     private String teacherIntro;
+    private String tags;
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
@@ -29,4 +30,6 @@ public class AdminUpdateVideoDTO {
     public void setTeacherAvatar(String teacherAvatar) { this.teacherAvatar = teacherAvatar; }
     public String getTeacherIntro() { return teacherIntro; }
     public void setTeacherIntro(String teacherIntro) { this.teacherIntro = teacherIntro; }
+    public String getTags() { return tags; }
+    public void setTags(String tags) { this.tags = tags; }
 }

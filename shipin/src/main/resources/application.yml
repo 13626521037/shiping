@@ -73,6 +73,13 @@ upload:
   image-path: images/
   avatar-path: avatars/
 
+watch:
+  enabled: false
+  root-path:
+  root-paths: []
+  scan-interval-seconds: 30
+  stable-seconds: 60
+
 # Knife4j配置
 springdoc:
   swagger-ui:

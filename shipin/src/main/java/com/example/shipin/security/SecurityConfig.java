@@ -34,6 +34,7 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/api/auth/**").permitAll()
                 .requestMatchers("/api/admin/login").permitAll()
+                .requestMatchers("/api/admin/config/server").permitAll()
                 .requestMatchers("/api/admin/**").authenticated()  // 所有管理员接口需要认证
                 .requestMatchers("/api/file/**").permitAll()
                 .requestMatchers("/api/stream/**").permitAll()

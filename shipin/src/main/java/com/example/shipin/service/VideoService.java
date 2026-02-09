@@ -9,14 +9,19 @@ import com.example.shipin.exception.BusinessException;
 import com.example.shipin.mapper.*;
 import com.example.shipin.vo.EpisodeVO;
 import com.example.shipin.vo.VideoVO;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.BeanUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.stream.Collectors;
 
 @Service
 public class VideoService {
+    private static final Logger log = LoggerFactory.getLogger(VideoService.class);
     private final VideoMapper videoMapper;
     private final UserMapper userMapper;
     private final CategoryMapper categoryMapper;
@@ -83,6 +88,7 @@ public class VideoService {
                 episode.setTitle(ep.getTitle());
                 episode.setVideoUrl(ep.getVideoUrl());
                 episode.setDuration(ep.getDuration() != null ? ep.getDuration() : 0L);
+                episode.setDeleted(0);
                 videoEpisodeMapper.insert(episode);
             }
         }
@@ -94,8 +100,30 @@ public class VideoService {
     public PageResult<VideoVO> list(Integer pageNum, Integer pageSize, Long categoryId, String tag, String orderBy, Long currentUserId) {
         Page<Video> page = new Page<>(pageNum, pageSize);
         LambdaQueryWrapper<Video> wrapper = new LambdaQueryWrapper<Video>()
-            .eq(Video::getStatus, 1)
-            .eq(categoryId != null, Video::getCategoryId, categoryId);
+            .eq(Video::getStatus, 1);
+        
+        log.info("视频列表查询 - categoryId: {}, tag: {}, orderBy: {}, currentUserId: {}", categoryId, tag, orderBy, currentUserId);
+        
+        // 按分类筛选：支持从category_id或tags字段中查找
+        if (categoryId != null) {
+            // 获取分类名称
+            Category category = categoryMapper.selectById(categoryId);
+            if (category != null) {
+                String categoryName = category.getName();
+                log.info("按分类筛选: categoryId={}, categoryName={}", categoryId, categoryName);
+                // 匹配category_id或tags字段包含该分类名称（精确匹配）
+                // tags格式: "人事专员+人力资源规划" 或 "人事专员"
+                wrapper.and(w -> w
+                    .eq(Video::getCategoryId, categoryId)
+                    .or()
+                    .apply("FIND_IN_SET({0}, REPLACE(tags, '+', ',')) > 0", categoryName)
+                );
+            } else {
+                log.warn("分类不存在: categoryId={}", categoryId);
+                // 如果分类不存在，只按category_id查询
+                wrapper.eq(Video::getCategoryId, categoryId);
+            }
+        }
         
         // 可见性过滤
         applyVisibilityFilter(wrapper, currentUserId);
@@ -104,22 +132,35 @@ public class VideoService {
         // tags字段格式: "经理+财务总监" 或 "总监"
         // 需要精确匹配完整标签，避免"总监"匹配到"财务总监"
         if (tag != null && !tag.isEmpty()) {
+            log.info("按岗位标签筛选: tag={}", tag);
             // 支持多个标签OR查询,用|分隔
+            String[] tags = null;
             if (tag.contains("|")) {
-                String[] tags = tag.split("\\|");
+                tags = tag.split("\\|");
+                log.info("检测到多标签查询，分割后: {}", String.join(", ", tags));
+            }
+
+            if (tags != null && tags.length > 0) {
+                log.info("多标签OR查询: tags={}", String.join(", ", tags));
+                String[] finalTags = tags;
                 wrapper.and(w -> {
-                    for (int i = 0; i < tags.length; i++) {
-                        if (i == 0) {
-                            w.apply("FIND_IN_SET({0}, REPLACE(tags, '+', ',')) > 0", tags[i]);
-                        } else {
-                            w.or().apply("FIND_IN_SET({0}, REPLACE(tags, '+', ',')) > 0", tags[i]);
+                    for (int i = 0; i < finalTags.length; i++) {
+                        String trimmedTag = finalTags[i].trim();
+                        if (!trimmedTag.isEmpty()) {
+                            log.info("添加标签查询条件 [{}]: {}", i, trimmedTag);
+                            if (i == 0) {
+                                w.apply("FIND_IN_SET({0}, REPLACE(tags, '+', ',')) > 0", trimmedTag);
+                            } else {
+                                w.or().apply("FIND_IN_SET({0}, REPLACE(tags, '+', ',')) > 0", trimmedTag);
+                            }
                         }
                     }
                 });
             } else {
                 // 单个标签查询
+                log.info("单标签查询: tag={}", tag.trim());
                 wrapper.and(w -> w
-                    .apply("FIND_IN_SET({0}, REPLACE(tags, '+', ',')) > 0", tag)
+                    .apply("FIND_IN_SET({0}, REPLACE(tags, '+', ',')) > 0", tag.trim())
                 );
             }
         }
@@ -127,7 +168,11 @@ public class VideoService {
         if ("hot".equals(orderBy)) wrapper.orderByDesc(Video::getViewCount);
         else if ("like".equals(orderBy)) wrapper.orderByDesc(Video::getLikeCount);
         else wrapper.orderByDesc(Video::getCreateTime);
+        
+        log.info("执行查询前的 wrapper 条件数: {}", wrapper.getExpression().getNormal().size());
         Page<Video> result = videoMapper.selectPage(page, wrapper);
+        log.info("查询结果 - 总数: {}, 当前页数据: {}", result.getTotal(), result.getRecords().size());
+        
         List<VideoVO> voList = result.getRecords().stream().map(v -> toVideoVO(v, currentUserId, false)).collect(Collectors.toList());
         return PageResult.of(result.getTotal(), voList);
     }
@@ -151,7 +196,8 @@ public class VideoService {
         video.setViewCount(video.getViewCount() + 1);
         videoMapper.updateById(video);
         VideoVO vo = toVideoVO(video, currentUserId, true);
-        // 设置当前集数
+        
+        // 设置当前集数和视频URL
         if (video.getIsSeries() != null && video.getIsSeries() == 1) {
             vo.setCurrentEpisode(episode != null ? episode : 1);
             // 设置当前播放的视频URL
@@ -167,6 +213,7 @@ public class VideoService {
                     });
             }
         }
+        
         // 确保 videoUrl 不为空，如果为空则使用第一集或原始视频URL
         if (vo.getVideoUrl() == null || vo.getVideoUrl().isEmpty()) {
             if (vo.getEpisodes() != null && !vo.getEpisodes().isEmpty()) {
@@ -181,6 +228,12 @@ public class VideoService {
                 vo.setVideoUrl(video.getVideoUrl());
             }
         }
+        
+        // 最终检查：如果videoUrl仍然为空，抛出明确的错误
+        if (vo.getVideoUrl() == null || vo.getVideoUrl().isEmpty()) {
+            throw new BusinessException("视频文件地址缺失，请联系管理员重新导入该视频");
+        }
+        
         return vo;
     }
 
@@ -259,6 +312,12 @@ public class VideoService {
     private VideoVO toVideoVO(Video video, Long currentUserId, boolean loadEpisodes) {
         VideoVO vo = new VideoVO();
         BeanUtils.copyProperties(video, vo);
+
+        // 本地路径直连播放：数据库中存原始路径（或历史 file://），返回给前端时转换成可HTTP访问的流地址
+        vo.setVideoUrl(toPlayableVideoUrl(vo.getVideoUrl()));
+        vo.setCoverUrl(toPlayableVideoUrl(vo.getCoverUrl()));
+        vo.setPptUrl(toPlayableVideoUrl(vo.getPptUrl()));
+
         User user = userMapper.selectById(video.getUserId());
         if (user != null) { vo.setUserNickname(user.getNickname()); vo.setUserAvatar(user.getAvatar()); }
         Category category = categoryMapper.selectById(video.getCategoryId());
@@ -285,12 +344,32 @@ public class VideoService {
                 ev.setId(e.getId());
                 ev.setEpisodeNum(e.getEpisodeNum());
                 ev.setTitle(e.getTitle());
-                ev.setVideoUrl(e.getVideoUrl());
+                ev.setVideoUrl(toPlayableVideoUrl(e.getVideoUrl()));
                 ev.setDuration(e.getDuration());
                 return ev;
             }).collect(Collectors.toList()));
         }
         return vo;
+    }
+
+    public String toPlayableVideoUrl(String rawUrl) {
+        if (rawUrl == null) return null;
+        String url = rawUrl.trim();
+        if (url.isEmpty()) return url;
+
+        // 已经是可访问URL
+        if (url.startsWith("/upload/") || url.startsWith("/api/file/local?path=") || url.startsWith("http://") || url.startsWith("https://")) {
+            return url;
+        }
+
+        // 历史数据：file:///
+        if (url.startsWith("file://")) {
+            url = url.replaceFirst("^file:/+", "");
+        }
+
+        // 兜底：认为是本地绝对路径，转为本地流
+        String encodedPath = URLEncoder.encode(url, StandardCharsets.UTF_8);
+        return "/api/file/local?path=" + encodedPath;
     }
 
     /**
@@ -303,16 +382,22 @@ public class VideoService {
      *    - 普通用户(is_restricted=0): 可以看到所有公开视频 + 用户个人授权的视频 + 角色授权的视频
      */
     private void applyVisibilityFilter(LambdaQueryWrapper<Video> wrapper, Long currentUserId) {
+        log.info("应用可见性过滤 - currentUserId: {}", currentUserId);
+        
         if (currentUserId == null) {
             // 未登录用户不能看到任何视频
+            log.warn("未登录用户，过滤所有视频");
             wrapper.eq(Video::getId, -1L);
         } else {
             // 已登录用户,获取用户信息
             User user = userMapper.selectById(currentUserId);
             if (user == null) {
+                log.warn("用户不存在: userId={}", currentUserId);
                 wrapper.eq(Video::getId, -1L);
                 return;
             }
+            
+            log.info("用户信息 - userId: {}, username: {}, isRestricted: {}", user.getId(), user.getUsername(), user.getIsRestricted());
             
             // 检查用户是否拥有管理员角色
             boolean isAdmin = false;
@@ -326,8 +411,11 @@ public class VideoService {
                 }
             }
             
+            log.info("用户角色检查 - isAdmin: {}, roleCount: {}", isAdmin, userRoles.size());
+            
             // 管理员角色可以看到所有视频，不需要任何过滤
             if (isAdmin) {
+                log.info("管理员用户，不应用可见性过滤");
                 return;
             }
             
@@ -350,16 +438,24 @@ public class VideoService {
             // 去重
             final List<Long> authorizedVideoIds = tempVideoIds.stream().distinct().collect(Collectors.toList());
             
+            log.info("授权视频统计 - 个人授权: {}, 角色授权: {}, 合并后: {}", 
+                userVideoIds != null ? userVideoIds.size() : 0, 
+                roleVideoIds.size(), 
+                authorizedVideoIds.size());
+            
             if (user.getIsRestricted() != null && user.getIsRestricted() == 1) {
                 // 受限用户:只能看到授权的视频(个人+角色)
+                log.info("受限用户，只显示授权视频");
                 if (!authorizedVideoIds.isEmpty()) {
                     wrapper.in(Video::getId, authorizedVideoIds);
                 } else {
                     // 没有任何授权视频,返回空结果
+                    log.warn("受限用户没有任何授权视频");
                     wrapper.eq(Video::getId, -1L);
                 }
             } else {
                 // 普通用户:可以看到所有公开视频 + 授权的视频
+                log.info("普通用户，显示公开视频 + 授权视频");
                 if (!authorizedVideoIds.isEmpty()) {
                     wrapper.and(w -> w
                         .eq(Video::getVisibilityMode, 0)

@@ -21,11 +21,13 @@ public class HistoryService {
     private final VideoHistoryMapper videoHistoryMapper;
     private final VideoMapper videoMapper;
     private final UserMapper userMapper;
+    private final VideoService videoService;
 
-    public HistoryService(VideoHistoryMapper videoHistoryMapper, VideoMapper videoMapper, UserMapper userMapper) {
+    public HistoryService(VideoHistoryMapper videoHistoryMapper, VideoMapper videoMapper, UserMapper userMapper, VideoService videoService) {
         this.videoHistoryMapper = videoHistoryMapper;
         this.videoMapper = videoMapper;
         this.userMapper = userMapper;
+        this.videoService = videoService;
     }
 
     public HistoryVO getHistory(Long userId, Long videoId) {
@@ -58,7 +60,7 @@ public class HistoryService {
             Video video = videoMapper.selectById(h.getVideoId());
             if (video != null) {
                 vo.setTitle(video.getTitle());
-                vo.setCoverUrl(video.getCoverUrl());
+                vo.setCoverUrl(videoService.toPlayableVideoUrl(video.getCoverUrl()));
                 vo.setDuration(video.getDuration());
                 User user = userMapper.selectById(video.getUserId());
                 if (user != null) vo.setUserNickname(user.getNickname());

@@ -13,6 +13,8 @@ import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -93,84 +95,99 @@ public class FileService {
 
     // 从本地路径复制视频文件
     public String copyVideoFromLocal(String localPath) {
+        return validateLocalFilePath(localPath, "video");
+    }
+
+    // 校验本地文件路径（不复制文件，不生成URL，直接返回原始路径）
+    public String validateLocalFilePath(String localPath, String fileType) {
+        File sourceFile = new File(localPath);
+        if (!sourceFile.exists()) throw new BusinessException("文件不存在: " + localPath);
+        if (!sourceFile.isFile()) throw new BusinessException("不是有效的文件: " + localPath);
+
+        String filename = sourceFile.getName();
+        if (filename == null || filename.trim().isEmpty() || !filename.contains(".")) {
+            throw new BusinessException("文件名不合法: " + localPath);
+        }
+        String extension = filename.substring(filename.lastIndexOf(".")).toLowerCase();
+
+        // 根据文件类型验证扩展名
+        String[] allowedExtensions;
+        switch (fileType) {
+            case "video":
+                allowedExtensions = new String[]{".mp4", ".avi", ".mov", ".mkv", ".flv", ".wmv", ".webm"};
+                break;
+            case "image":
+                allowedExtensions = new String[]{".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp"};
+                break;
+            case "document":
+                allowedExtensions = new String[]{".ppt", ".pptx", ".pdf"};
+                break;
+            default:
+                throw new BusinessException("不支持的文件类型: " + fileType);
+        }
+
+        boolean allowed = false;
+        for (String ext : allowedExtensions) {
+            if (ext.equals(extension)) {
+                allowed = true;
+                break;
+            }
+        }
+        if (!allowed) throw new BusinessException("不支持的" + fileType + "格式: " + extension);
+
+        return localPath;
+    }
+    
+    // 通用方法：获取本地文件的URL引用（不复制文件）
+    public String getLocalFileUrl(String localPath, String fileType) {
         File sourceFile = new File(localPath);
         if (!sourceFile.exists()) throw new BusinessException("文件不存在: " + localPath);
         if (!sourceFile.isFile()) throw new BusinessException("不是有效的文件: " + localPath);
         
         String filename = sourceFile.getName();
         String extension = filename.substring(filename.lastIndexOf(".")).toLowerCase();
-        String[] allowedExtensions = {".mp4", ".avi", ".mov", ".mkv", ".flv", ".wmv", ".webm"};
-        boolean allowed = false;
-        for (String ext : allowedExtensions) { if (ext.equals(extension)) { allowed = true; break; } }
-        if (!allowed) throw new BusinessException("不支持的视频格式: " + extension);
         
-        String newFilename = UUID.randomUUID().toString().replace("-", "") + extension;
-        String fullPath = uploadPath + videoPath;
-        File dir = new File(fullPath);
-        if (!dir.exists()) dir.mkdirs();
-        
-        try {
-            Path source = Paths.get(localPath);
-            Path target = Paths.get(fullPath + newFilename);
-            Files.copy(source, target, StandardCopyOption.REPLACE_EXISTING);
-        } catch (IOException e) {
-            throw new BusinessException("文件复制失败: " + e.getMessage());
+        // 根据文件类型验证扩展名
+        String[] allowedExtensions;
+        switch (fileType) {
+            case "video":
+                allowedExtensions = new String[]{".mp4", ".avi", ".mov", ".mkv", ".flv", ".wmv", ".webm"};
+                break;
+            case "image":
+                allowedExtensions = new String[]{".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp"};
+                break;
+            case "document":
+                allowedExtensions = new String[]{".ppt", ".pptx", ".pdf"};
+                break;
+            default:
+                throw new BusinessException("不支持的文件类型: " + fileType);
         }
-        return "/upload/" + videoPath + newFilename;
+        
+        boolean allowed = false;
+        for (String ext : allowedExtensions) { 
+            if (ext.equals(extension)) { 
+                allowed = true; 
+                break; 
+            } 
+        }
+        if (!allowed) throw new BusinessException("不支持的" + fileType + "格式: " + extension);
+
+        // 返回可通过HTTP访问的流式URL，而不是复制文件
+        String encodedPath = URLEncoder.encode(localPath, StandardCharsets.UTF_8);
+        log.info("生成本地文件URL引用 [{}]: {} -> /api/file/local?path=...", fileType, localPath);
+        return "/api/file/local?path=" + encodedPath;
     }
 
-    // 从本地路径复制图片文件
+    // 从本地路径复制图片文件（已废弃，改用路径引用）
+    @Deprecated
     public String copyImageFromLocal(String localPath) {
-        File sourceFile = new File(localPath);
-        if (!sourceFile.exists()) throw new BusinessException("文件不存在: " + localPath);
-        
-        String filename = sourceFile.getName();
-        String extension = filename.substring(filename.lastIndexOf(".")).toLowerCase();
-        String[] allowedExtensions = {".jpg", ".jpeg", ".png", ".gif", ".webp"};
-        boolean allowed = false;
-        for (String ext : allowedExtensions) { if (ext.equals(extension)) { allowed = true; break; } }
-        if (!allowed) throw new BusinessException("不支持的图片格式: " + extension);
-        
-        String newFilename = UUID.randomUUID().toString().replace("-", "") + extension;
-        String fullPath = uploadPath + imagePath;
-        File dir = new File(fullPath);
-        if (!dir.exists()) dir.mkdirs();
-        
-        try {
-            Path source = Paths.get(localPath);
-            Path target = Paths.get(fullPath + newFilename);
-            Files.copy(source, target, StandardCopyOption.REPLACE_EXISTING);
-        } catch (IOException e) {
-            throw new BusinessException("文件复制失败: " + e.getMessage());
-        }
-        return "/upload/" + imagePath + newFilename;
+        return getLocalFileUrl(localPath, "image");
     }
 
-    // 从本地路径复制文档文件（PPT/PDF）
+    // 从本地路径复制文档文件（PPT/PDF）（已废弃，改用路径引用）
+    @Deprecated
     public String copyDocumentFromLocal(String localPath) {
-        File sourceFile = new File(localPath);
-        if (!sourceFile.exists()) throw new BusinessException("文件不存在: " + localPath);
-        
-        String filename = sourceFile.getName();
-        String extension = filename.substring(filename.lastIndexOf(".")).toLowerCase();
-        String[] allowedExtensions = {".ppt", ".pptx", ".pdf"};
-        boolean allowed = false;
-        for (String ext : allowedExtensions) { if (ext.equals(extension)) { allowed = true; break; } }
-        if (!allowed) throw new BusinessException("不支持的文档格式: " + extension);
-        
-        String newFilename = UUID.randomUUID().toString().replace("-", "") + extension;
-        String fullPath = uploadPath + "document/";
-        File dir = new File(fullPath);
-        if (!dir.exists()) dir.mkdirs();
-        
-        try {
-            Path source = Paths.get(localPath);
-            Path target = Paths.get(fullPath + newFilename);
-            Files.copy(source, target, StandardCopyOption.REPLACE_EXISTING);
-        } catch (IOException e) {
-            throw new BusinessException("文件复制失败: " + e.getMessage());
-        }
-        return "/upload/document/" + newFilename;
+        return getLocalFileUrl(localPath, "document");
     }
 
     public String getUploadPath() { return uploadPath; }

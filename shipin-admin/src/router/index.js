@@ -12,6 +12,7 @@ const routes = [
       { path: 'role', name: 'Role', component: () => import('@/views/role/index.vue'), meta: { title: '角色管理', icon: 'UserFilled' } },
       { path: 'video', name: 'Video', component: () => import('@/views/video/index.vue'), meta: { title: '视频管理', icon: 'VideoPlay' } },
       { path: 'upload', name: 'Upload', component: () => import('@/views/upload/index.vue'), meta: { title: '上传视频', icon: 'Upload' } },
+      { path: 'watch-path', name: 'WatchPath', component: () => import('@/views/watch-path/index.vue'), meta: { title: '监控导入', icon: 'View' } },
       { path: 'comment', name: 'Comment', component: () => import('@/views/comment/index.vue'), meta: { title: '评论管理', icon: 'ChatDotRound' } },
       { path: 'category', name: 'Category', component: () => import('@/views/category/index.vue'), meta: { title: '分类管理', icon: 'Menu' } }
     ]

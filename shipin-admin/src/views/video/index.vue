@@ -51,7 +51,16 @@
           </template>
         </el-table-column>
       </el-table>
-      <el-pagination v-model:current-page="pageNum" :page-size="pageSize" :total="total" layout="total, prev, pager, next" @current-change="loadData" style="margin-top: 20px" />
+      <el-pagination
+        v-model:current-page="pageNum"
+        v-model:page-size="pageSize"
+        :total="total"
+        :page-sizes="[10, 20, 50, 100, 200]"
+        layout="total, sizes, prev, pager, next, jumper"
+        @current-change="loadData"
+        @size-change="handlePageSizeChange"
+        style="margin-top: 20px"
+      />
     </el-card>
 
     <!-- 编辑视频弹窗 -->
@@ -66,10 +75,36 @@
         <el-form-item label="标题">
           <el-input v-model="editForm.title" />
         </el-form-item>
-        <el-form-item label="分类">
-          <el-select v-model="editForm.categoryId" placeholder="选择分类">
-            <el-option v-for="cat in categories" :key="cat.id" :label="cat.name" :value="cat.id" />
+        <el-form-item label="课程分类">
+          <el-select v-model="editForm.categoryId" placeholder="选择课程分类" clearable>
+            <el-option v-for="cat in courseCategories" :key="cat.id" :label="cat.name" :value="cat.id" />
           </el-select>
+        </el-form-item>
+        <el-form-item label="岗位标签">
+          <div style="width: 100%;">
+            <div style="margin-bottom: 8px; color: #666; font-size: 13px;">
+              可以选择多个父岗位，每个父岗位下可以选择多个子岗位
+            </div>
+            <div v-for="(posGroup, index) in editForm.positionGroups" :key="index" style="display: flex; gap: 8px; margin-bottom: 8px; align-items: center;">
+              <el-select v-model="posGroup.parentId" placeholder="选择父级岗位" clearable style="flex: 1;" @change="() => handlePositionParentChange(index)">
+                <el-option v-for="cat in parentPositions" :key="cat.id" :label="cat.name" :value="cat.id" />
+              </el-select>
+              <el-select v-model="posGroup.childIds" placeholder="选择子级岗位（可多选）" multiple clearable style="flex: 2;">
+                <el-option v-for="cat in getChildPositionsForGroup(posGroup.parentId)" :key="cat.id" :label="cat.name" :value="cat.id" />
+              </el-select>
+              <el-button type="danger" size="small" @click="removePositionGroup(index)" :disabled="editForm.positionGroups.length === 1">
+                <el-icon><Delete /></el-icon>
+              </el-button>
+            </div>
+            <el-button type="primary" size="small" @click="addPositionGroup">
+              <el-icon><Plus /></el-icon>
+              添加岗位组
+            </el-button>
+            <div v-if="computedTags" style="margin-top: 8px; padding: 8px; background: #f5f7fa; border-radius: 4px; font-size: 13px;">
+              <span style="color: #666;">预览标签：</span>
+              <el-tag v-for="(tag, idx) in computedTags.split('+')" :key="idx" size="small" style="margin-left: 4px;">{{ tag }}</el-tag>
+            </div>
+          </div>
         </el-form-item>
         <el-form-item label="简介">
           <el-input v-model="editForm.description" type="textarea" :rows="3" />
@@ -100,14 +135,17 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, onMounted, computed } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Delete } from '@element-plus/icons-vue'
+import { Delete, Plus } from '@element-plus/icons-vue'
 import { getVideoList, updateVideoStatus, updateVideo, deleteVideo, batchDeleteVideo, getCategoryList } from '@/api'
 
 const loading = ref(false)
 const list = ref([])
 const categories = ref([])
+const courseCategories = ref([])
+const parentPositions = ref([])
+const childPositions = ref([])
 const total = ref(0)
 const pageNum = ref(1)
 const pageSize = ref(10)
@@ -117,11 +155,45 @@ const editDialogVisible = ref(false)
 const videoTable = ref(null)
 const selectedVideoIds = ref([])
 const editForm = reactive({
-  id: null, title: '', description: '', categoryId: null, coverUrl: '', status: 1
+  id: null,
+  title: '',
+  description: '',
+  categoryId: null,
+  coverUrl: '',
+  status: 1,
+  positionGroups: [{ parentId: null, childIds: [] }], // 改成数组，支持多个岗位组
+  tags: ''
+})
+
+// 计算最终的 tags 字符串
+const computedTags = computed(() => {
+  const allTags = []
+  editForm.positionGroups.forEach(group => {
+    if (group.parentId) {
+      const parent = parentPositions.value.find(c => c.id === group.parentId)
+      if (parent) {
+        // 如果有子岗位，添加每个子岗位
+        if (group.childIds && group.childIds.length > 0) {
+          group.childIds.forEach(childId => {
+            const child = categories.value.find(c => c.id === childId)
+            if (child) {
+              allTags.push(child.name)
+            }
+          })
+        } else {
+          // 如果没有子岗位，只添加父岗位
+          allTags.push(parent.name)
+        }
+      }
+    }
+  })
+  return allTags.join('+')
 })
 
 onMounted(async () => {
   categories.value = await getCategoryList()
+  courseCategories.value = categories.value.filter(c => c.id != null && c.id < 100)
+  parentPositions.value = categories.value.filter(c => c.id != null && c.id >= 100 && (c.parentId == null || c.parentId === 0))
   loadData()
 })
 
@@ -133,23 +205,122 @@ const loadData = async () => {
   } finally { loading.value = false }
 }
 
+const handlePageSizeChange = async (ps) => {
+  pageSize.value = ps
+  pageNum.value = 1
+  await loadData()
+}
+
+// 获取指定父岗位下的子岗位
+const getChildPositionsForGroup = (parentId) => {
+  if (!parentId) return []
+  return categories.value.filter(c => c.parentId === parentId)
+}
+
+// 添加岗位组
+const addPositionGroup = () => {
+  editForm.positionGroups.push({ parentId: null, childIds: [] })
+}
+
+// 删除岗位组
+const removePositionGroup = (index) => {
+  if (editForm.positionGroups.length > 1) {
+    editForm.positionGroups.splice(index, 1)
+  }
+}
+
+// 父岗位变化时清空子岗位
+const handlePositionParentChange = (index) => {
+  editForm.positionGroups[index].childIds = []
+}
+
 const openEditDialog = (row) => {
+  const tags = row.tags || ''
+  
+  // 解析 tags 字符串，重建 positionGroups
+  const positionGroups = []
+  if (tags) {
+    const tagParts = tags.split('+')
+    const groupedByParent = new Map()
+    
+    // 将标签按父岗位分组
+    tagParts.forEach(tagName => {
+      // 先尝试作为子岗位查找
+      const asChild = categories.value.find(c => c.id >= 100 && c.name === tagName && c.parentId)
+      if (asChild && asChild.parentId) {
+        if (!groupedByParent.has(asChild.parentId)) {
+          groupedByParent.set(asChild.parentId, [])
+        }
+        groupedByParent.get(asChild.parentId).push(asChild.id)
+      } else {
+        // 作为父岗位查找
+        const asParent = parentPositions.value.find(c => c.name === tagName)
+        if (asParent) {
+          if (!groupedByParent.has(asParent.id)) {
+            groupedByParent.set(asParent.id, [])
+          }
+        }
+      }
+    })
+    
+    // 转换为 positionGroups 格式
+    groupedByParent.forEach((childIds, parentId) => {
+      positionGroups.push({ parentId, childIds })
+    })
+  }
+  
+  // 如果没有解析出任何岗位组，至少保留一个空组
+  if (positionGroups.length === 0) {
+    positionGroups.push({ parentId: null, childIds: [] })
+  }
+  
   Object.assign(editForm, {
     id: row.id,
     title: row.title || '',
     description: row.description || '',
-    categoryId: row.categoryId,
+    categoryId: row.categoryId || null,
     coverUrl: row.coverUrl || '',
-    status: row.status
+    status: row.status,
+    teacherName: row.teacherName || '',
+    teacherAvatar: row.teacherAvatar || '',
+    teacherIntro: row.teacherIntro || '',
+    positionGroups,
+    tags
   })
   editDialogVisible.value = true
 }
 
 const saveVideo = async () => {
-  await updateVideo(editForm)
-  ElMessage.success('保存成功')
-  editDialogVisible.value = false
-  loadData()
+  try {
+    // 使用计算属性生成的 tags
+    const tags = computedTags.value || null // 空字符串转为 null
+    
+    // 只提交后端需要的字段，移除 positionGroups 和 undefined 值
+    const submitData = {
+      id: editForm.id,
+      title: editForm.title,
+      description: editForm.description || '',
+      categoryId: editForm.categoryId || null,
+      coverUrl: editForm.coverUrl || '',
+      status: editForm.status,
+      tags
+    }
+    
+    // 只有当字段有值时才添加到提交数据中
+    if (editForm.teacherName) submitData.teacherName = editForm.teacherName
+    if (editForm.teacherAvatar) submitData.teacherAvatar = editForm.teacherAvatar
+    if (editForm.teacherIntro) submitData.teacherIntro = editForm.teacherIntro
+    
+    console.log('提交数据:', submitData)
+    
+    await updateVideo(submitData)
+    ElMessage.success('保存成功')
+    editDialogVisible.value = false
+    loadData()
+  } catch (error) {
+    console.error('保存失败:', error)
+    ElMessage.error(error.msg || error.message || '保存失败')
+  }
 }
 
 const changeStatus = async (row, newStatus) => {

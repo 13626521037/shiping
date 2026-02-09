@@ -10,6 +10,8 @@ import com.example.shipin.vo.VideoVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
@@ -17,6 +19,7 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/video")
 public class VideoController {
+    private static final Logger log = LoggerFactory.getLogger(VideoController.class);
     private final VideoService videoService;
     private final HistoryService historyService;
 
@@ -43,6 +46,8 @@ public class VideoController {
             @RequestParam(defaultValue = "new") String orderBy,
             Authentication authentication) {
         Long currentUserId = authentication != null ? (Long) authentication.getPrincipal() : null;
+        log.info("视频列表请求 - pageNum: {}, pageSize: {}, categoryId: {}, tag: {}, orderBy: {}, currentUserId: {}", 
+            pageNum, pageSize, categoryId, tag, orderBy, currentUserId);
         return Result.success(videoService.list(pageNum, pageSize, categoryId, tag, orderBy, currentUserId));
     }
 

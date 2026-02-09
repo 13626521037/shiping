@@ -186,6 +186,9 @@ const loadVideo = async () => {
       if (e?.msg?.includes('权限')) {
         ElMessage.error('您没有权限观看此视频')
         router.push(`/detail/${route.params.id}`)
+      } else if (e?.msg?.includes('地址缺失') || e?.msg?.includes('重新导入')) {
+        ElMessage.error('视频文件缺失，请联系管理员')
+        router.push(`/detail/${route.params.id}`)
       } else {
         ElMessage.error(e?.msg || '加载视频失败')
       }

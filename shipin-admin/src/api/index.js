@@ -82,6 +82,15 @@ export const uploadVideo = data => http.post('/video/upload', data)
 // 本地路径导入
 export const scanLocalFolder = path => http.post('/video/scan-folder', { path })
 export const importLocalVideo = data => http.post('/video/import-local', data, { timeout: 0 }) // 无超时限制
+export const scanAndImportRoot = path => http.post('/video/scan-import-root', { path }, { timeout: 0 })
+
+// 监控导入（路径管理）
+export const getWatchConfig = () => http.get('/watch/config')
+export const updateWatchConfig = data => http.post('/watch/config', data)
+export const getWatchStatus = (params) => http.get('/watch/status', { params })
+export const watchScanNow = () => http.post('/watch/scan')
+export const watchRetry = path => http.post('/watch/retry', { path })
+export const watchClearState = () => http.delete('/watch/state')
 
 // 视频权限管理
 export const setVideoPermission = (videoId, needPermission) => 
@@ -110,3 +119,6 @@ export const batchRemoveRoleVideos = (roleId, videoIds) => http.delete(`/role/${
 // 用户角色管理
 export const getUserRoles = userId => http.get(`/user/${userId}/roles`)
 export const setUserRoles = (userId, roleIds) => http.post(`/user/${userId}/roles`, roleIds)
+
+// 服务器配置
+export const getServerConfig = () => http.get('/config/server')

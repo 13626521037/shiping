@@ -258,12 +258,13 @@ CREATE TABLE `role` (
   `is_admin` tinyint(1) DEFAULT '0' COMMENT '是否是管理员角色 0-否 1-是',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_name` (`name`)
-) ENGINE=InnoDB AUTO_INCREMENT=9 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='角色表';
+) ENGINE=InnoDB AUTO_INCREMENT=11 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='角色表';
 
 /*Data for the table `role` */
 
 insert  into `role`(`id`,`name`,`description`,`create_time`,`update_time`,`deleted`,`is_admin`) values 
-(5,'超级管理员','查看所有的视频，登录后台进行操作','2026-01-20 10:53:11','2026-01-20 14:05:24',0,1);
+(5,'超级管理员','查看所有的视频，登录后台进行操作','2026-01-20 10:53:11','2026-01-20 14:05:24',0,1),
+(9,'普通用户','','2026-01-29 10:19:02','2026-01-29 10:19:02',0,0);
 
 /*Table structure for table `role_video_permission` */
 
@@ -278,7 +279,7 @@ CREATE TABLE `role_video_permission` (
   UNIQUE KEY `uk_role_video` (`role_id`,`video_id`),
   KEY `idx_role_id` (`role_id`),
   KEY `idx_video_id` (`video_id`)
-) ENGINE=InnoDB AUTO_INCREMENT=50 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='角色视频权限表';
+) ENGINE=InnoDB AUTO_INCREMENT=52 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='角色视频权限表';
 
 /*Data for the table `role_video_permission` */
 
@@ -298,7 +299,9 @@ insert  into `role_video_permission`(`id`,`role_id`,`video_id`,`create_time`) va
 (28,5,181,'2026-01-20 14:01:08'),
 (29,5,182,'2026-01-20 14:01:08'),
 (35,5,207,'2026-01-20 16:47:44'),
-(36,5,208,'2026-01-20 16:47:44');
+(36,5,208,'2026-01-20 16:47:44'),
+(50,9,245,'2026-01-29 10:19:11'),
+(51,10,245,'2026-01-29 10:19:23');
 
 /*Table structure for table `sys_user` */
 
@@ -330,9 +333,7 @@ CREATE TABLE `sys_user` (
 /*Data for the table `sys_user` */
 
 insert  into `sys_user`(`id`,`username`,`password`,`nickname`,`avatar`,`email`,`phone`,`gender`,`signature`,`status`,`create_time`,`update_time`,`deleted`,`is_restricted`,`role_id`) values 
-(1,'aaaa','$2a$10$Swj4RJHjMefpEx8XJV1eWOGfXJjdW6dxG5q8Wze/Rfr/j54mCdcT6','aaaa','/upload/images/1da79c0f11d64bf8af5b6658553da153.png','','',0,NULL,1,'2026-01-05 14:45:27','2026-01-20 10:21:37',1,1,1),
-(2,'admin','$2a$10$FiSsON57OWJAGhu.AUkuxOnWxEuQcY6IuWauLeuyF3ATj6nB.n45W','1111','/default-avatar.png','','admin',1,NULL,1,'2026-01-20 10:21:49','2026-01-20 10:26:31',0,1,1),
-(3,'wangmingtao','$2a$10$k5m7SaWwAtpir0Sc6j/1ce3Bb9rHk2h.hm/ksFVeaQQ5cNDjShH5K','汪明涛','/default-avatar.png','','',1,NULL,1,'2026-01-20 14:10:45','2026-01-20 14:10:45',0,1,NULL),
+(3,'wangmingtao','$2a$10$fj5GDtG53KgBbsASWnzLX.HO1UtRFJ6SPfZa6WSMTgn4Uu6k0or0q','汪明涛','/default-avatar.png','','linqilun',1,NULL,1,'2026-01-20 14:10:45','2026-01-20 14:10:45',0,1,NULL),
 (4,'linqilun','$2a$10$D72/3w5hJjKhlmbYNSZ.c.HqgsOaB0FyVHLv2flXjFogZea9JUJom','林琪伦','/default-avatar.png','','linqilun',1,NULL,1,'2026-01-21 08:58:00','2026-01-21 08:58:00',0,1,NULL);
 
 /*Table structure for table `user_follow` */
@@ -363,14 +364,15 @@ CREATE TABLE `user_role` (
   UNIQUE KEY `uk_user_role` (`user_id`,`role_id`),
   KEY `idx_user_id` (`user_id`),
   KEY `idx_role_id` (`role_id`)
-) ENGINE=InnoDB AUTO_INCREMENT=12 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='用户角色关联表';
+) ENGINE=InnoDB AUTO_INCREMENT=16 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='用户角色关联表';
 
 /*Data for the table `user_role` */
 
 insert  into `user_role`(`id`,`user_id`,`role_id`,`create_time`) values 
 (1,1,1,'2026-01-20 10:54:00'),
-(10,3,8,'2026-01-20 14:12:00'),
-(11,4,5,'2026-01-21 08:58:12');
+(11,4,5,'2026-01-21 08:58:12'),
+(14,3,8,'2026-01-29 10:19:44'),
+(15,3,9,'2026-01-29 10:19:44');
 
 /*Table structure for table `user_video_permission` */
 
@@ -433,7 +435,7 @@ CREATE TABLE `video` (
   KEY `idx_category_id` (`category_id`),
   KEY `idx_status` (`status`),
   KEY `idx_visibility_mode` (`visibility_mode`)
-) ENGINE=InnoDB AUTO_INCREMENT=239 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='视频表';
+) ENGINE=InnoDB AUTO_INCREMENT=258 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='视频表';
 
 /*Data for the table `video` */
 
@@ -470,7 +472,7 @@ CREATE TABLE `video_episode` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_video_episode` (`video_id`,`episode_num`),
   KEY `idx_video_id` (`video_id`)
-) ENGINE=InnoDB AUTO_INCREMENT=368 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='视频剧集表';
+) ENGINE=InnoDB AUTO_INCREMENT=412 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='视频剧集表';
 
 /*Data for the table `video_episode` */
 
